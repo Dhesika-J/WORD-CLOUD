@@ -1,0 +1,72 @@
+library(shiny)
+library(wordcloud)
+library(tm)
+library(DT)
+
+ui <- fluidPage(
+  
+  titlePanel("🏨 Hotel Review Word Cloud Generator"),
+  
+  sidebarLayout(
+    sidebarPanel(
+      fileInput("file", "Upload CSV File", accept = ".csv"),
+      uiOutput("column_select"),
+      actionButton("generate", "Generate Word Cloud")
+    ),
+    
+    mainPanel(
+      h3("📄 Dataset Preview"),
+      DTOutput("table"),
+      hr(),
+      h3("☁️ Word Cloud"),
+      plotOutput("wordcloud", height = "500px")
+    )
+  )
+)
+
+server <- function(input, output, session) {
+  
+  # Read CSV
+  data <- reactive({
+    req(input$file)
+    read.csv(input$file$datapath, stringsAsFactors = FALSE)
+  })
+  
+  # Show preview
+  output$table <- renderDT({
+    req(data())
+    datatable(head(data(), 10))
+  })
+  
+  # Column selection
+  output$column_select <- renderUI({
+    req(data())
+    selectInput("review_col", "Select Review Column:", choices = names(data()))
+  })
+  
+  # Generate Word Cloud
+  observeEvent(input$generate, {
+    output$wordcloud <- renderPlot({
+      req(input$review_col)
+      
+      text_data <- paste(data()[[input$review_col]], collapse = " ")
+      
+      # Convert text to corpus
+      corpus <- Corpus(VectorSource(text_data))
+      corpus <- tm_map(corpus, content_transformer(tolower))
+      corpus <- tm_map(corpus, removePunctuation)
+      corpus <- tm_map(corpus, removeNumbers)
+      corpus <- tm_map(corpus, removeWords, stopwords("english"))
+      
+      # Generate word cloud
+      wordcloud(
+        words = corpus[[1]]$content,
+        max.words = 200,
+        random.order = FALSE,
+        colors = brewer.pal(8, "Dark2")
+      )
+    })
+  })
+}
+
+shinyApp(ui = ui, server = server)
